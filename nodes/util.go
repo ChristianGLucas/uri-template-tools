@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/yosida95/uritemplate/v3"
+	"christiangeorgelucas/uri-template-tools/internal/uritemplate"
 )
 
 // parseVariablesJSON decodes a JSON object text into uritemplate.Values,

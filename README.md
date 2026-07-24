@@ -90,9 +90,10 @@ A variable the template references but that's absent (or explicitly `null`) expa
 ## Design notes
 
 - **Pure string transforms.** No node performs a network fetch, filesystem access, or shell/eval of any kind.
-- **Zero transitive dependencies.** The wrapped library's `go.sum` is empty — its whole dependency tree is the Go standard library.
+- **Zero transitive dependencies.** The wrapped library's own `go.sum` is empty — its whole dependency tree is the Go standard library.
 - **Structured errors.** A malformed template or malformed `variables_json` always returns a structured `UriTemplateError{code, message}`, never a raw panic or crash.
 - **Deliberate omissions** from the wrapped library's surface (see the package's proto doc-comments and the retrospective for full reasoning): a panic-on-error convenience constructor, a trivial template-echo getter, and the library's internal unnamed-capture-group regexp (superseded by `MatchUri`'s safe, name-keyed extraction).
+- **Vendored with a correctness patch.** `internal/uritemplate/` is a locally patched copy of `github.com/yosida95/uritemplate/v3` v3.0.2 (BSD-3-Clause, attribution preserved) — upstream's `pctEncode` percent-encodes a variable value's raw Unicode code point instead of its UTF-8 byte sequence, corrupting any non-ASCII value (e.g. `"café"` expanded to `"caf%E9"` instead of the RFC 3986/6570-correct `"caf%C3%A9"`). Fixed with a one-line change to `pctEncode`; see `internal/uritemplate/escape.go` and the package retrospective for the full repro and why it's vendored as an ordinary internal package rather than a `go.mod` `replace` directive (a local-path `replace` target isn't present early enough in the Axiom build pipeline's generated Dockerfile layer order).
 
 ## License
 

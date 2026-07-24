@@ -3,7 +3,7 @@ package nodes
 import (
 	"context"
 
-	"github.com/yosida95/uritemplate/v3"
+	"christiangeorgelucas/uri-template-tools/internal/uritemplate"
 
 	"christiangeorgelucas/uri-template-tools/axiom"
 	gen "christiangeorgelucas/uri-template-tools/gen"

@@ -36,9 +36,9 @@ func TestValidateTemplate(t *testing.T) {
 		{"empty-template", "", true},
 		{"unclosed-brace", "{unterminated", false},
 		{"empty-expression", "{}", false},
-		{"op-reserved-equals", "{=var}", false},   // RFC 6570 §2.2 op-reserved
-		{"op-reserved-comma", "{,var}", false},    // RFC 6570 §2.2 op-reserved
-		{"op-reserved-bang", "{!var}", false},     // RFC 6570 §2.2 op-reserved
+		{"op-reserved-equals", "{=var}", false},     // RFC 6570 §2.2 op-reserved
+		{"op-reserved-comma", "{,var}", false},      // RFC 6570 §2.2 op-reserved
+		{"op-reserved-bang", "{!var}", false},       // RFC 6570 §2.2 op-reserved
 		{"invalid-prefix-length", "{var:0}", false}, // RFC 6570 §2.4.1: max-length must be [1,9999]
 		{"leading-dot-varname", "{.foo.}", false},
 	}
