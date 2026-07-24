@@ -1,0 +1,77 @@
+name: christiangeorgelucas/uri-template-tools
+version: 0.1.0
+language: go
+description: >-
+  RFC 6570 URI Templates — expand a template plus variable bindings into a
+  concrete URI, reverse-match a URI against a template to extract its
+  variables, list a template's variable names, and validate template
+  syntax — wrapping the BSD-3-Clause github.com/yosida95/uritemplate/v3 Go
+  library, a pure (zero-dependency) implementation of the full URI
+  Template Level 4 grammar covering all four operator levels (simple,
+  reserved, fragment, label, path-segment, path-style, query,
+  query-continuation) plus prefix and explode modifiers. Every node is a
+  pure string transform: no network fetch, no filesystem access, no
+  shell/eval of any kind.
+author: Christian George Lucas
+license: MIT
+tags:
+  - uri-template
+  - rfc6570
+  - url
+  - template
+  - openapi
+  - hateoas
+  - api-client
+nodes:
+    - name: Expand
+      input: ExpandRequest
+      output: ExpandResult
+      description: >-
+        Parses an RFC 6570 URI Template and expands it against a set of
+        variable bindings into a concrete URI reference, honoring all four
+        operator levels (simple {var}, reserved {+var}, fragment {#var},
+        label {.var}, path-segment {/var}, path-style {;var}, query
+        {?var}, query-continuation {&var}) plus prefix ({var:3}) and
+        explode ({var*}) modifiers exactly as written in the template
+        text. variables_json is a JSON object whose values are each a
+        string, an array of strings, or an object of strings (RFC 6570's
+        three variable-value shapes). A syntactically invalid template
+        returns a structured PARSE_ERROR; malformed variables_json returns
+        INVALID_VARIABLES. A variable the template references but that is
+        absent (or explicitly null) expands as RFC 6570 "undefined" —
+        never an error.
+    - name: ListVariables
+      input: TemplateRequest
+      output: ListVariablesResult
+      description: >-
+        Parses an RFC 6570 URI Template and returns every distinct
+        variable name it references, in first-encountered order,
+        deduplicated. Does not report per-variable modifiers (explode "*"
+        / prefix-length ":N") — the wrapped library's public API exposes
+        names only; Expand and MatchUri still honor modifiers correctly
+        internally. A syntactically invalid template returns a structured
+        PARSE_ERROR with an empty variable list.
+    - name: ValidateTemplate
+      input: TemplateRequest
+      output: ValidateTemplateResult
+      description: >-
+        Checks whether a string is syntactically valid RFC 6570 URI
+        Template syntax, without expanding or matching it. Returns
+        valid=true on success, or valid=false with a structured
+        PARSE_ERROR naming the parse failure (an unclosed expression, an
+        empty expression, an op-reserved leading character, an
+        out-of-range prefix length, or an invalid variable name). Never
+        panics on malformed input.
+    - name: MatchUri
+      input: MatchUriRequest
+      output: MatchUriResult
+      description: >-
+        Reverse-matches a candidate URI against an RFC 6570 URI Template
+        and extracts the variable bindings that would expand the template
+        back to that URI — the inverse of Expand. matched=false (with
+        variables_json="{}") is the normal, non-error result for a URI
+        that does not fit the template's shape; a structured PARSE_ERROR
+        is returned only when the template itself fails to parse.
+        Extracted values are always the "string" or "list" shape (never
+        "associative array"), since a matched capture carries no marker
+        distinguishing the two beyond element count.

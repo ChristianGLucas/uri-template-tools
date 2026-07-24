@@ -1,0 +1,168 @@
+// This file defines the data contracts (messages) for your Axiom package.
+// Every node's --input and --output refers to a message defined here.
+//
+// Run `axiom create message <Name>` to scaffold a new message below.
+// Run `axiom generate` to compile these definitions into language bindings in gen/.
+//
+// DOCUMENTATION
+//   Comments written directly above a message or field declaration are extracted
+//   automatically at publish time and shown in the Axiom registry as documentation.
+//   Write your descriptions there — no separate doc files needed.
+//
+//   Leading comment  (no blank line before the declaration) → registry description ✓
+//   Detached comment (blank line before the declaration)    → ignored by registry  ✗
+//
+// This file is yours to edit. Axiom only appends new message blocks — it never
+// overwrites or removes content you have written.
+
+//
+// Data contracts for christiangeorgelucas/uri-template-tools.
+//
+// RFC 6570 URI Templates (https://tools.ietf.org/html/rfc6570), wrapping the
+// BSD-3-Clause github.com/yosida95/uritemplate/v3 Go library — a pure,
+// dependency-free (empty go.sum) implementation of the full URI Template
+// Level 4 grammar: all four operator levels (simple {var}, reserved {+var},
+// fragment {#var}, label {.var}, path-segment {/var}, path-style {;var},
+// query {?var}, query-continuation {&var}), value/list/associative-array
+// variable types, prefix modifiers ({var:3}) and explode modifiers
+// ({var*}). The operator/modifier a variable uses is parsed from the
+// template text itself — nodes never take a separate "operator level" input.
+//
+// VARIABLE VALUE SHAPE. RFC 6570 §2.3 defines three variable value kinds:
+// a plain string, a list of strings, and an associative array (ordered
+// key/value string pairs). Every node in this package represents a set of
+// variable bindings as `variables_json`, a JSON object text where each
+// value is one of:
+//   - a JSON string             -> RFC 6570 "string" value
+//   - a JSON array of strings   -> RFC 6570 "list" value
+//   - a JSON object of strings  -> RFC 6570 "associative array" (KV) value
+// A variable the template references but that is absent from the JSON
+// object (or explicitly JSON null) expands as RFC 6570 "undefined": its
+// whole expression is omitted if it is the expression's only variable, or
+// just that varspec is skipped within a multi-variable expression — exactly
+// per spec, never an error.
+//
+// SURFACE COVERAGE. The wrapped library's whole public API is New (parse),
+// Expand, Varnames, and Match — this package exposes exactly that surface
+// as Expand, ValidateTemplate, ListVariables, and MatchUri, respectively.
+// Three library members are deliberately NOT exposed as nodes (see the
+// package retrospective for the full reasoning): MustNew (a panic-on-error
+// convenience wrapper; New's error return already gets clean structured
+// handling here), Template.Raw (a trivial echo of the template string the
+// caller already has), and Template.Regexp (an internal, Go-regexp-syntax,
+// UNNAMED-capture-group artifact used to build the library's own matcher —
+// Match already exposes the same reverse-matching capability with safe,
+// name-keyed extraction, so surfacing the raw regexp would only invite a
+// caller to mis-extract positionally-ambiguous captures).
+//
+// LIMITATION. The library's public API does not expose a variable's
+// modifiers (explode "*" / prefix length ":N") — only its name (Varnames).
+// ListVariables therefore reports names only; Expand and MatchUri still
+// honor modifiers correctly, since they operate on the library's internal
+// (unexported) parsed representation.
+//
+// SECURITY. Every node treats `template` and every variable value as
+// untrusted text: a syntactically invalid template is a structured
+// PARSE_ERROR (the underlying parser never panics on malformed input, and
+// this package does not add its own recursion/parsing on top of it), and a
+// `variables_json` that isn't a JSON object, or whose values aren't one of
+// the three shapes above, is a structured INVALID_VARIABLES error. No node
+// performs a network fetch, filesystem access, or shell/eval of any kind —
+// expansion and matching are pure string transforms.
+
+syntax = "proto3";
+
+package christiangeorgelucas.uri_template_tools;
+
+option go_package = ".;gen";
+
+// A structured, deterministic failure. Unset on success.
+message UriTemplateError {
+  // Stable machine-readable code, one of:
+  //   PARSE_ERROR        — `template` is not syntactically valid RFC 6570
+  //                        (e.g. an unclosed "{", an empty expression "{}",
+  //                        or an invalid operator/varspec).
+  //   INVALID_VARIABLES  — `variables_json` is not well-formed JSON, does
+  //                        not decode to a JSON object at the top level, or
+  //                        one of its values is not a JSON string, an array
+  //                        of strings, or an object of string values.
+  //   INTERNAL           — this package itself faulted; the caller's input
+  //                        may be perfectly valid.
+  string code = 1;
+  // Human-readable detail naming what was rejected and why.
+  string message = 2;
+}
+
+// Request for Expand.
+message ExpandRequest {
+  // The RFC 6570 URI Template, e.g. "/search{?q,lang}" or
+  // "{+base}/list{/id}{?filter*}".
+  string template = 1;
+  // Variable bindings as a JSON object text — see the package-level
+  // VARIABLE VALUE SHAPE note above. Pass "{}" for a template with no
+  // variable references.
+  string variables_json = 2;
+}
+
+// Result of Expand.
+message ExpandResult {
+  // The expanded URI reference. Empty when error is set.
+  string uri = 1;
+  // Set iff the request failed; unset on success.
+  UriTemplateError error = 2;
+}
+
+// Request shared by ListVariables and ValidateTemplate: introspect a
+// template without expanding or matching it.
+message TemplateRequest {
+  // The RFC 6570 URI Template text to introspect.
+  string template = 1;
+}
+
+// Result of ListVariables.
+message ListVariablesResult {
+  // Every distinct variable name referenced in the template, in
+  // first-encountered order, deduplicated (the same name used in two
+  // expressions is reported once). See the package-level LIMITATION note:
+  // modifiers (explode / prefix-length) are not reported, only names.
+  repeated string variables = 1;
+  // Set iff the request failed (template does not parse); unset on
+  // success. ListVariables never fails for any other reason.
+  UriTemplateError error = 2;
+}
+
+// Result of ValidateTemplate.
+message ValidateTemplateResult {
+  // True iff `template` is syntactically valid RFC 6570.
+  bool valid = 1;
+  // Set iff valid is false, naming the parse failure; unset when valid is
+  // true.
+  UriTemplateError error = 2;
+}
+
+// Request for MatchUri.
+message MatchUriRequest {
+  // The RFC 6570 URI Template to match against.
+  string template = 1;
+  // A candidate URI (or URI reference) to test for a match and extract
+  // variable bindings from.
+  string uri = 2;
+}
+
+// Result of MatchUri.
+message MatchUriResult {
+  // True iff `uri` matches `template`. When false, `variables_json` is
+  // "{}" and `error` is unset — a non-match is a normal (matched=false)
+  // result, not an error path fault.
+  bool matched = 1;
+  // Extracted variable bindings as a JSON object text, using the same
+  // value-shape convention as ExpandRequest.variables_json — except the
+  // wrapped library's Match only ever produces the "string" or "list"
+  // shapes (never "associative array"), since a matched URI carries no
+  // marker for which shape a repeated capture should take beyond count.
+  // "{}" when matched is false.
+  string variables_json = 2;
+  // Set iff `template` itself fails to parse (a template-side error, not a
+  // non-match); unset otherwise, including when matched is false.
+  UriTemplateError error = 3;
+}
