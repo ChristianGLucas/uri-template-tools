@@ -2,6 +2,7 @@ package nodes_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 
 	"christiangeorgelucas/uri-template-tools/nodes"
@@ -284,5 +285,74 @@ func TestExpand_BlankVariablesIsNoVariables(t *testing.T) {
 	}
 	if got.Uri != "/search" {
 		t.Errorf("Uri = %q, want %q (undefined var omits the whole expression)", got.Uri, "/search")
+	}
+}
+
+// TestExpand_NonASCII is a regression test for a CRITICAL bug found in
+// third-party peer review (2026-07-24): the wrapped library's upstream
+// v3.0.2 percent-encodes a variable value's raw Unicode CODE POINT instead
+// of its UTF-8 BYTE SEQUENCE, corrupting every non-ASCII character (e.g.
+// "café" expanded to the meaningless "caf%E9" instead of the correct
+// "caf%C3%A9"). Fixed by a local vendored patch (third_party/uritemplate,
+// go.mod replace directive) to escape.go's pctEncode. The oracle values
+// below are INDEPENDENT of the wrapped library: they are Python's stdlib
+// urllib.parse.quote("café") == "caf%C3%A9" and
+// urllib.parse.quote("日本語") == "%E6%97%A5%E6%9C%AC%E8%AA%9E" — verified by
+// running `python3 -c "import urllib.parse; print(urllib.parse.quote(...))"`
+// — which implements the same RFC 3986 §2.1 pct-encoding rule (encode each
+// UTF-8 octet) via a wholly separate implementation.
+func TestExpand_NonASCII(t *testing.T) {
+	ctx := context.Background()
+	ax := newTestContext(t)
+
+	cases := []struct {
+		name     string
+		template string
+		value    string
+		want     string
+	}{
+		{"latin-accented", "{q}", "café", "caf%C3%A9"},
+		{"cjk", "{q}", "日本語", "%E6%97%A5%E6%9C%AC%E8%AA%9E"},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			varsJSON, err := json.Marshal(map[string]string{"q": c.value})
+			if err != nil {
+				t.Fatalf("failed to build fixture JSON: %v", err)
+			}
+
+			got, err := nodes.Expand(ctx, ax, &gen.ExpandRequest{
+				Template:      c.template,
+				VariablesJson: string(varsJSON),
+			})
+			if err != nil {
+				t.Fatalf("unexpected transport error: %v", err)
+			}
+			if got.Error != nil {
+				t.Fatalf("unexpected node error (%s): %s", got.Error.Code, got.Error.Message)
+			}
+			if got.Uri != c.want {
+				t.Errorf("Expand(%q, %q) = %q, want %q", c.template, c.value, got.Uri, c.want)
+			}
+
+			// Round-trip: MatchUri must recover the original string exactly.
+			matchGot, err := nodes.MatchUri(ctx, ax, &gen.MatchUriRequest{Template: c.template, Uri: got.Uri})
+			if err != nil {
+				t.Fatalf("unexpected transport error from MatchUri: %v", err)
+			}
+			if matchGot.Error != nil {
+				t.Fatalf("unexpected MatchUri error: %s: %s", matchGot.Error.Code, matchGot.Error.Message)
+			}
+			if !matchGot.Matched {
+				t.Fatalf("MatchUri did not match its own Expand output %q against %q", got.Uri, c.template)
+			}
+			var extracted map[string]string
+			if err := json.Unmarshal([]byte(matchGot.VariablesJson), &extracted); err != nil {
+				t.Fatalf("VariablesJson %q did not decode: %v", matchGot.VariablesJson, err)
+			}
+			if extracted["q"] != c.value {
+				t.Errorf("round-trip: MatchUri extracted %q, want original %q", extracted["q"], c.value)
+			}
+		})
 	}
 }
